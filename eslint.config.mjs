@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import { globalIgnores } from 'eslint/config';
 
 export default tseslint.config(globalIgnores(['dist', '**/components/ui/**']), {
-  files: ['src/**/*.{ts,tsx}', 'shared/**/*.ts', 'worker/**/*.ts', 'tests/**/*.ts'],
+  files: ['src/**/*.{ts,tsx}', 'shared/**/*.ts', 'worker/**/*.ts', 'server/**/*.ts', 'api/**/*.ts', 'tests/**/*.ts'],
   extends: [
     js.configs.recommended,
     ...tseslint.configs.recommended,

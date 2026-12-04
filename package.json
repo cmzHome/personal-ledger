@@ -5,20 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:supabase": "node scripts/dev-supabase.mjs",
     "dev:frontend": "vite",
     "dev:api": "wrangler dev --env local --port 8787 --ip 127.0.0.1",
     "db:migrate:local": "wrangler d1 migrations apply personal-ledger-local --local --env local",
     "build": "vite build",
     "build:standalone": "LEDGER_DEPLOY_TARGET=standalone vite build",
     "preview": "wrangler dev --env local --port 8787 --ip 127.0.0.1",
-    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json && tsc -p tsconfig.server.json",
     "lint": "concurrently npm:typecheck npm:lint:eslint",
-    "lint:eslint": "eslint src shared worker tests",
+    "lint:eslint": "eslint src shared worker server api tests",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:supabase": "playwright test --config playwright.supabase.config.ts"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "22.x"
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.9.0",
@@ -83,6 +85,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261118.1",
+    "@electric-sql/pglite": "^0.6.1",
     "@eslint/js": "^9",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.2.2",

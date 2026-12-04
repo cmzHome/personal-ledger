@@ -1,10 +1,18 @@
 # 小账 · Ledger
 
-个人单件货品进销账本：经营总览、进销记账、价格参考。React 19 + TypeScript + Vite 前端，通过同源 API 访问 Cloudflare Worker / D1。提供本地持久数据库、备份迁移、回收站和并发冲突保护。
+个人单件货品进销账本：经营总览、进销记账、价格参考。React 19 + TypeScript + Vite 前端，正式部署使用 Vercel API + Supabase Auth/PostgreSQL。提供登录、按用户隔离的账本、备份迁移、回收站和并发冲突保护。旧 Worker/D1 保留用于本机开发与回归测试。
+
+## 正式上线
+
+按 `DEPLOY_VERCEL.md` 操作：在 Supabase SQL Editor 执行 `supabase/setup.sql`，创建并确认自己的邮箱密码账号，在 Vercel 导入 GitHub 仓库，填写 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`ALLOWED_EMAILS` 和实际生产 `APP_ORIGIN`。不需要数据库密码或 `service_role`，数据库初始为空。
+
+构建命令 `npm run build:standalone`，输出 `dist/standalone`，Node.js 22；`vercel.json` 提供 API 与 SPA 路由。网页静态资源公开，但账本 API 必须登录；不会在服务异常时展示假数据。没有公开注册入口，Supabase 侧应关闭公开注册。多个允许邮箱各自拥有独立账本，电脑与手机使用同一个账号才共享数据。
+
+本地联调 Supabase：复制 `.env.example` 为 `.env.local` 填好配置后执行 `npm run dev:supabase`，仍需登录，不自动建库或插入测试数据。以下 `npm run dev` 是旧本机 D1 开发流程，不是 Vercel 上线流程。
 
 ## 本地启动
 
-需要 Node.js 22.12 或更新版本；仓库包含 `.nvmrc`。
+需要 Node.js 22.12 或更高的22.x版本；仓库包含 `.nvmrc`。
 
 ```sh
 nvm install
@@ -19,7 +27,7 @@ npm run dev
 
 数据保存在 `.wrangler/state` 下，不依赖 localStorage。更换浏览器可读取同一本地数据库；清理浏览器数据不删除服务端账本，但删除 `.wrangler` 目录会删除本地数据库。请定期通过“备份与恢复”导出 JSON，不能只依赖开发目录。
 
-本地开发模式仅对 loopback URL 免登录，两个服务都绑定 127.0.0.1；这不是可供手机网络或公网访问的已部署系统。生产模式强制验证 Access 签名、受众、签发者和邮箱白名单；缺少配置默认拒绝访问。
+旧本地开发模式仅对 loopback URL 免登录，两个服务都绑定127.0.0.1；这不是可供手机网络或公网访问的已部署系统。新生产版本由 Supabase 验证身份、Vercel 校验邮箱白名单，数据库按用户 UUID 隔离；缺少配置默认拒绝服务。
 
 ## 功能与口径
 
@@ -30,12 +38,12 @@ npm run dev
 - 默认最近14个上海自然日，包含起止日；日期查询最多十年。
 - 名称、品类、备注搜索；进货/出货日期和库存状态筛选；列表每页50条。
 - 写入后刷新同源数据库，页面切回及每10秒同步；旧版本编辑返回409，不静默覆盖。
-- 新增使用稳定 ID 幂等；服务端独立校验输入，利润从 SQL 视图计算。
+- 新增使用稳定 ID 幂等；服务端和数据库独立校验输入，云端利润通过 SQL 聚合计算。
 - 删除进入回收站，可恢复；完整 JSON 备份包含回收站。
 - 导入先预检；重复内容跳过，同 ID 不同内容整批拒绝；以事务与账本修订号保护合并，不覆盖现有记录。
 - 可迁移旧版 `personal-ledger:v1` 浏览器账本，原 localStorage 不会被清理。
 
-当前每类记录最多10000条，导入请求最多16 MB。备份包含个人账务信息，请保存在自己的安全目录，不要提交到版本库。批量采购、部分出售、退款、佣金、税费不属于当前“一件一进一售”模型。
+当前每类记录最多10000条，Vercel 版本导入请求最多4 MB，同用户账本含回收站的容量预算为3.5 MiB，含删除时间和版本号预留；旧本地 D1 接口最多16 MB。备份包含个人账务信息，请保存在自己的安全目录，不要提交到版本库。批量采购、部分出售、退款、佣金、税费不属于当前“一件一进一售”模型。
 
 ## 验证
 
@@ -44,11 +52,14 @@ npm run lint
 npm test
 npx playwright install chromium
 npm run test:e2e
+npm run test:e2e:supabase
 npm run build
 npm run build:standalone
 ```
 
-单元测试覆盖账务、日期、旧版迁移和格式约束；API 集成测试运行真实 workerd / 本地 D1，覆盖 CRUD、幂等、并发、SQL 汇总及备份恢复；身份测试覆盖签名、白名单、过期、错误受众和来源保护。
+单元测试覆盖账务、日期、旧版迁移和格式约束；旧 API 集成测试运行真实 workerd / 本地 D1。新增 PGlite 内存 PostgreSQL 测试执行完整 Supabase SQL，覆盖 RLS、数据库白名单、事务、CRUD、汇总、备份和容量；新 API 测试覆盖 Supabase 身份验证、Cookie 刷新、注销和 Origin 保护。
+
+`npm run test:e2e:supabase` 在28648端口使用内存 PostgreSQL、真实 Node API 和构建后的页面，模拟外部 Supabase Auth/REST 边界，验证登录、CRUD、同账号手机同步、用户隔离、冲突与退出。它不会写入远端 Supabase 或本地日常账本，但不等于真实云端登录验收。
 
 Playwright 启动独立测试服务，数据库位于 `.wrangler/e2e`，不接触默认本地账本。测试覆盖三个页面、刷新、表单校验、独立手机浏览器上下文、冲突提示、回收站、导入导出、375px布局和网络失败。运行端到端测试前，停止占用28647/8787端口的开发服务。真实手机与电脑网络、Access 登录及云端 D1 仍需部署后实测。
 
@@ -58,9 +69,9 @@ Playwright 启动独立测试服务，数据库位于 `.wrangler/e2e`，不接�
 - `npm run build:standalone` 生成完整 `dist/standalone`，HTML、JS/CSS 同目录部署，适合 Worker 静态资源。
 - 独立构建并完成本地迁移后，`npm run preview` 在8787端口预览相同 Worker + 静态资源；直接刷新 `/trades`、`/prices` 使用 SPA 回退。
 
-## 云端发布准备
+## 历史 Cloudflare / CloudBase 方案
 
-当前正在评估改用 CloudBase：先按 `CLOUDBASE_TRIAL.md` 部署不含真实数据的静态页面和只读 HTTP 云函数，验证电脑与手机连通性。`cloudbase-smoke/` 不是正式账本迁移版本，测试通过前保留现有 Cloudflare 配置和数据。
+当前已选择 Vercel + Supabase，以下为历史方案，不再是推荐上线流程。`cloudbase-smoke/` 仅为无敏感数据连通性试验，不是正式账本。旧 Cloudflare 后端保留用于本机回归，新身份页面不用于旧 Cloudflare 公网发布。
 
 代码已提供可部署服务，但不会自动创建收费资源、替用户登录或直接发布公网。先在自己的 Cloudflare 账户核对 Free 计划、额度和常用网络访问体验。下面的远端操作由账户所有者确认后执行：
 

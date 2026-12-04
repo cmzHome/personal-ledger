@@ -4,6 +4,13 @@
 @import "./typography.css";
 
 body { margin: 0; font-family: 'PingFang SC', 'Helvetica Neue', sans-serif; }
+.auth-screen { min-height:100vh; display:grid; place-items:center; padding:24px; color:var(--foreground); }
+.auth-card { width:100%; max-width:400px; padding:28px; }
+.auth-card h1 { margin:0 0 12px; font-size:24px; font-weight:650; }
+.auth-card p { margin:0 0 20px; font-size:14px; color:var(--muted-foreground); }
+.auth-card input { width:100%; min-width:0; padding:10px 12px; border:1px solid var(--input); border-radius:6px; background:var(--background); }
+.auth-card .error-note { color:var(--destructive); margin:0 0 16px; }
+.auth-email { font-size:12px; color:var(--muted-foreground); overflow-wrap:anywhere; max-width:100%; }
 fieldset { margin:0; padding:0; min-width:0; border:0; }
 .header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
 .data-tools-actions { display:flex; gap:10px; flex-wrap:wrap; }
