@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账本 · CloudBase 连通性测试</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fb; color: #17243b; font: 16px/1.7 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 48px auto; padding: 28px; background: white; border-radius: 20px; }
+    h1 { font-size: 26px; line-height: 1.4; }
+    h2 { font-size: 19px; }
+    .tag { color: #2563eb; font-weight: 700; }
+    .notice { padding: 14px; background: #fff7e5; border-radius: 10px; }
+    section { padding: 18px 0; border-bottom: 1px solid #e4eaf2; }
+    label { display: block; margin-bottom: 8px; }
+    input, button { font: inherit; border-radius: 8px; padding: 10px 14px; }
+    input { width: 100%; border: 1px solid #aab7ca; margin-bottom: 12px; }
+    button { border: 0; background: #2563eb; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; background: #f3f6fb; border-radius: 8px; }
+    .pass { color: #087443; }
+    .fail { color: #b42318; }
+    @media (max-width: 600px) { main { margin: 16px; padding: 20px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="tag">LEDGER / CLOUDBASE SMOKE TEST</span>
+    <h1>先确认能访问，再迁移账本</h1>
+    <p class="notice">这是公开连通性测试，不包含账务数据、数据库连接或登录功能。测试通过不代表正式账本已经迁移。</p>
+    <section>
+      <h2>1. 静态页面与资源</h2>
+      <p>看到此页面说明 HTML 可以访问；点击按钮检查独立 JSON 资源。</p>
+      <button id="static-button" type="button">检查静态资源</button>
+      <pre id="static-result" role="status" aria-live="polite">尚未检测</pre>
+    </section>
+    <section>
+      <h2>2. 云函数接口</h2>
+      <label for="endpoint">粘贴控制台提供的 HTTP 云函数 HTTPS 访问地址</label>
+      <input id="endpoint" type="url" placeholder="HTTPS 云函数地址，不是环境 ID" autocomplete="off" spellcheck="false">
+      <p>只填写公开测试接口，不要粘贴带密码、Token 或签名的地址。</p>
+      <button id="api-button" type="button">检查接口</button>
+      <pre id="api-result" role="status" aria-live="polite">尚未检测</pre>
+    </section>
+    <p>请分别在电脑 Wi-Fi、手机移动网络测试。两项通过后，还需要验证正式登录、数据库与跨设备同步。</p>
+  </main>
+  <script>
+    const service = 'ledger-cloudbase-smoke';
+    async function check(buttonId, resultId, operation) {
+      const button = document.getElementById(buttonId);
+      const result = document.getElementById(resultId);
+      button.disabled = true;
+      result.className = '';
+      result.textContent = '检测中，请稍候…';
+      try {
+        const message = await operation();
+        result.className = 'pass';
+        result.textContent = message;
+      } catch (error) {
+        result.className = 'fail';
+        result.textContent = `未通过：${error.message}\n请检查部署文件、接口地址、网络或 CORS；不要通过关闭账本鉴权来修复。`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+    async function readJson(url) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('没有收到 JSON，可能填写了网页地址或遇到登录/错误页');
+        return await response.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    document.getElementById('static-button').addEventListener('click', () => check('static-button', 'static-result', async () => {
+      const url = new URL('./probe.json', window.location.href);
+      url.searchParams.set('nonce', Date.now().toString());
+      const data = await readJson(url);
+      if (data.service !== service || data.kind !== 'static' || data.version !== 1) throw new Error('静态资源内容不匹配');
+      return '通过：HTML 与独立静态资源都可以访问。';
+    }));
+    document.getElementById('api-button').addEventListener('click', () => check('api-button', 'api-result', async () => {
+      const value = document.getElementById('endpoint').value.trim();
+      if (!value) throw new Error('请先填写 HTTP 云函数地址');
+      const url = new URL(value);
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error('必须使用不带账号密码或片段的 HTTPS 地址');
+      for (const [key, value] of url.searchParams) {
+        if (key !== 'webfn' || value !== 'true') throw new Error('只接受公开接口地址，不接受 Token、签名或其他查询参数');
+      }
+      const nonce = crypto.randomUUID().replaceAll('-', '');
+      url.searchParams.set('nonce', nonce);
+      const started = performance.now();
+      const data = await readJson(url);
+      if (data.service !== service || data.version !== 1 || data.ok !== true || data.nonce !== nonce || !Number.isFinite(Date.parse(data.serverTime))) throw new Error('接口返回不匹配，不能视为检测通过');
+      return `通过：实时接口响应正确。\n耗时：${Math.round(performance.now() - started)} ms\n服务时间：${data.serverTime}\n无数据库读写，无账务数据。`;
+    }));
+  </script>
+</body>
+</html>

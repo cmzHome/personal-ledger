@@ -1,0 +1,40 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "personal-ledger",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-04-01",
+	"workers_dev": true,
+	"preview_urls": false,
+	"assets": {
+		"directory": "./dist/standalone",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": true
+	},
+	"vars": {
+		"APP_ENV": "production"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "personal-ledger",
+			"database_id": "01af9f69-e0bf-48d0-8e99-97acac592c67",
+			"migrations_dir": "migrations"
+		}
+	],
+	"env": {
+		"local": {
+			"vars": {
+				"APP_ENV": "local"
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "personal-ledger-local",
+					"database_id": "00000000-0000-0000-0000-000000000001",
+					"migrations_dir": "migrations"
+				}
+			]
+		}
+	}
+}
