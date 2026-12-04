@@ -118,6 +118,6 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: '127.0.0.1', port: 28647, strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true } },
+    proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } },
   },
 }));

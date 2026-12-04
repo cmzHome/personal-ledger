@@ -52,20 +52,19 @@ ON CONFLICT (email) DO NOTHING;
 
 ## 5. 填写 Vercel 环境变量
 
-展开 **Environment Variables**，至少为 Production 填写前三项，然后部署：
+展开 **Environment Variables**，为 Production 填写以下三项，然后部署：
 
 | 名称 | 内容 | 是否必填 |
 | --- | --- | --- |
 | `SUPABASE_URL` | `https://dnwynakdwnxdfixvagpz.supabase.co` | 是 |
 | `SUPABASE_PUBLISHABLE_KEY` | 自己项目的 Publishable key 或 anon public key | 是 |
 | `ALLOWED_EMAILS` | 上一步创建的登录邮箱；多个用英文逗号分隔 | 是 |
-| `APP_ORIGIN` | 最终生产 HTTPS Origin，不带路径、末尾 `/` | 正式使用前设置 |
 
 代码不使用 `VITE_SUPABASE_*` 或 `NEXT_PUBLIC_SUPABASE_*`。白名单和 Supabase 实际登录邮箱必须一致。
 
-首次部署尚不知道域名时，可以暂时不填 `APP_ORIGIN`。后端可以使用 Vercel 自动提供的 `VERCEL_PROJECT_PRODUCTION_URL`；如果系统变量不可用，写入和登录会拒绝请求，不会开放保护。
+站点地址自动读取 Vercel 的 `VERCEL_PROJECT_PRODUCTION_URL`，无需用户填写域名变量。保持 Vercel 自动系统环境变量启用；如果系统变量不可用，写入和登录会明确拒绝请求，不会因为缺少配置而关闭保护。
 
-部署完成后，打开 Vercel 显示的稳定 Production Domain（不是单次预览域名），将实际 Origin 填入 `APP_ORIGIN`，保存后 **Redeploy** 使环境变量生效。不要猜测域名一定是 `personal-ledger.vercel.app`。若以后更换域名，需要同步修改该变量。
+部署完成后，使用 Vercel 显示的稳定 Production Domain，而不是单次预览域名。新增或切换主生产域名后，重新部署使自动系统变量更新，不必手动维护站点地址。
 
 预览域名和生产 Origin 不同，因此默认不能在预览地址登录或写入生产账本。不要把预览地址加入生产白名单；如需测试预览，使用独立项目、数据库和明确的测试 Origin。
 
@@ -90,7 +89,8 @@ ON CONFLICT (email) DO NOTHING;
 | 登录服务尚未配置 / 503 | 三个必填环境变量、修改后是否 Redeploy |
 | 邮箱不在白名单 / 403 | 登录邮箱与 `ALLOWED_EMAILS`，邮箱是否已确认 |
 | 邮箱或密码错误 / 401 | Supabase Auth Users 账号；不是数据库密码 |
-| 请求来源不允许 / 403 | 是否使用稳定生产地址；`APP_ORIGIN` 有无尾部 `/`，是否已重新部署 |
+| 请求来源不允许 / 403 | 是否使用稳定主生产地址；切换主域名后是否已重新部署 |
+| 无法读取 Vercel 生产域名 / 503 | 是否启用 Vercel 自动系统环境变量，修改后是否已重新部署 |
 | 数据库尚未初始化 / 503 | 是否在正确项目完整执行 `supabase/setup.sql` |
 | API 返回 HTML / 404 | 仓库是否含 `api/index.ts` 与 `vercel.json`，函数是否成功构建 |
 | 登录后账本不同 | 电脑与手机是否使用同一个账号；不同用户拥有独立账本 |

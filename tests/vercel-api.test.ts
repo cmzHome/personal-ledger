@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { createServer as createViteServer } from 'vite';
 import { handleRequest, MAX_BODY_BYTES } from '../server/router';
 import { readConfig, type ServerEnv } from '../server/config';
 import { handleNodeRequest } from '../server/node';
 import { today, shift } from '../shared/ledger';
 
 const ownerId = '11111111-1111-4111-8111-111111111111';
-const env: ServerEnv = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', ALLOWED_EMAILS: 'owner@example.com', APP_ORIGIN: 'https://ledger.example.com' };
+const env: ServerEnv = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', ALLOWED_EMAILS: 'owner@example.com', VERCEL_PROJECT_PRODUCTION_URL: 'ledger.example.com' };
 const trade = () => ({ id: 'test', name: '测试货品', category: '测试', note: '', version: 1, deletedAt: null, boughtAt: shift(today(), -1), buyCents: 10000, inShipCents: 1000, soldAt: today(), sellCents: 15000, outShipCents: 1000 });
 function fixture() {
   const state = { email: 'owner@example.com', confirmed: true, expired: false, refreshFail: false, providerFail: false, rpcCode: '', calls: [] as { path: string; token: string | null; body: any }[] };
@@ -103,10 +104,18 @@ describe('Vercel Supabase 配置、身份和接口', () => {
   });
   it('Vercel 系统生产域名可用于首次部署，预览写入不绕过生产 Origin', async () => {
     const { fetcher } = fixture();
-    const config = { ...env, APP_ORIGIN: undefined, VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'ledger.example.com' };
+    const config = { ...env, VERCEL: '1' };
     const body = JSON.stringify({ email: 'owner@example.com', password: 'test' });
     expect((await handleRequest(new Request('https://ledger.example.com/api/auth/login', { method: 'POST', headers: { Origin: 'https://ledger.example.com', 'Content-Type': 'application/json' }, body }), config, fetcher)).status).toBe(200);
     expect((await handleRequest(new Request('https://preview.example.com/api/auth/login', { method: 'POST', headers: { Origin: 'https://preview.example.com', 'Content-Type': 'application/json' }, body }), config, fetcher)).status).toBe(403);
+  });
+  it('缺少系统域名或自动域名带路径时拒绝写入，不相信浏览器提供的 Origin', async () => {
+    const { fetcher } = fixture();
+    for (const domain of [undefined, 'ledger.example.com/extra']) {
+      const config = { ...env, VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: domain };
+      const request = new Request('https://ledger.example.com/api/auth/login', { method: 'POST', headers: { Origin: 'https://ledger.example.com', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'test' }) });
+      expect((await handleRequest(request, config, fetcher)).status).toBe(503);
+    }
   });
   it('合法写入发送用户 JWT，而不是 service_role 或匿名身份', async () => {
     const { call, state } = fixture();
@@ -159,7 +168,7 @@ describe('Vercel Supabase 配置、身份和接口', () => {
   });
   it('Vercel Node 适配器保留多枚 Cookie，并正确映射 API 重写路径', async () => {
     const { fetcher } = fixture();
-    const config = { ...env, APP_ORIGIN: '', NODE_ENV: 'test' };
+    const config = { ...env, NODE_ENV: 'test' };
     const server = createServer((request, response) => {
       const incoming = request as typeof request & { query: Record<string, string> };
       incoming.query = { ledgerPath: 'auth/session' };
@@ -168,15 +177,32 @@ describe('Vercel Supabase 配置、身份和接口', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       const address = server.address() as AddressInfo;
-      config.APP_ORIGIN = `http://127.0.0.1:${address.port}`;
-      const response = await fetch(`${config.APP_ORIGIN}/api/index`);
+      const origin = `http://127.0.0.1:${address.port}`;
+      const response = await fetch(`${origin}/api/index`);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ user: null });
       expect(response.headers.get('content-type')).toContain('application/json');
       expect(response.headers.get('cache-control')).toBe('no-store');
-      const signedIn = await fetch(`${config.APP_ORIGIN}/api/index?ledgerPath=auth/login`, { method: 'POST', headers: { Origin: config.APP_ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'test-password' }) });
+      const signedIn = await fetch(`${origin}/api/index?ledgerPath=auth/login`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'test-password' }) });
       expect(signedIn.status).toBe(200);
       expect(signedIn.headers.getSetCookie()).toHaveLength(2);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+  it('本地 Vite 代理保留 Host，无手动域名配置也能同源登录', async () => {
+    const { fetcher } = fixture();
+    const backend = createServer((request, response) => { void handleNodeRequest(request, response, { ...env, NODE_ENV: 'test' }, fetcher); });
+    await new Promise<void>(resolve => backend.listen(0, '127.0.0.1', resolve));
+    const address = backend.address() as AddressInfo;
+    const proxy = await createViteServer({ configFile: false, server: { host: '127.0.0.1', port: 0, proxy: { '/api': { target: `http://127.0.0.1:${address.port}`, changeOrigin: false } } }, logLevel: 'silent' });
+    try {
+      await proxy.listen();
+      const origin = `http://127.0.0.1:${(proxy.httpServer!.address() as AddressInfo).port}`;
+      const response = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'test-password' }) });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('user.id', ownerId);
+    } finally {
+      await proxy.close();
+      await new Promise<void>(resolve => backend.close(() => resolve()));
+    }
   });
 });

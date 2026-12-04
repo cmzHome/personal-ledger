@@ -4,7 +4,7 @@
 
 ## 正式上线
 
-按 `DEPLOY_VERCEL.md` 操作：在 Supabase SQL Editor 执行 `supabase/setup.sql`，创建并确认自己的邮箱密码账号，在 Vercel 导入 GitHub 仓库，填写 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`ALLOWED_EMAILS` 和实际生产 `APP_ORIGIN`。不需要数据库密码或 `service_role`，数据库初始为空。
+按 `DEPLOY_VERCEL.md` 操作：在 Supabase SQL Editor 执行 `supabase/setup.sql`，创建并确认自己的邮箱密码账号，在 Vercel 导入 GitHub 仓库，只需填写 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`ALLOWED_EMAILS`。生产域名读取 Vercel 自动系统变量，不需手工配置。不需要数据库密码或 `service_role`，数据库初始为空。
 
 构建命令 `npm run build:standalone`，输出 `dist/standalone`，Node.js 22；`vercel.json` 提供 API 与 SPA 路由。网页静态资源公开，但账本 API 必须登录；不会在服务异常时展示假数据。没有公开注册入口，Supabase 侧应关闭公开注册。多个允许邮箱各自拥有独立账本，电脑与手机使用同一个账号才共享数据。
 

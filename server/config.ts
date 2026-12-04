@@ -26,11 +26,11 @@ export function readConfig(env: ServerEnv): SupabaseConfig {
 export function expectedOrigin(env: ServerEnv, request: Request): string {
   const current = new URL(request.url);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(current.hostname) && env.VERCEL !== '1' && env.NODE_ENV !== 'production';
-  const value = env.APP_ORIGIN || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : local ? current.origin : undefined);
-  if (!value) throw new HttpError(503, '站点地址尚未配置，请设置 APP_ORIGIN');
+  const value = local ? current.origin : env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
+  if (!value) throw new HttpError(503, '无法读取 Vercel 生产域名，请启用自动系统环境变量并重新部署');
   let origin: URL;
   try { origin = new URL(value); } catch { throw new HttpError(503, '站点地址配置无效'); }
-  if (origin.origin !== value || origin.username || origin.password || (!local && origin.protocol !== 'https:')) throw new HttpError(503, 'APP_ORIGIN 必须为无路径、无尾部斜杠的 HTTPS Origin');
+  if (origin.origin !== value || origin.username || origin.password || (!local && origin.protocol !== 'https:')) throw new HttpError(503, 'Vercel 自动生产域名无效');
   return origin.origin;
 }
 

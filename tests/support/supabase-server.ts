@@ -51,10 +51,10 @@ const fetcher: typeof fetch = async (input, init) => {
   }
   return Response.json({ error: 'unknown_provider_endpoint' }, { status: 404 });
 };
-const env = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', ALLOWED_EMAILS: users.map(user => user.email).join(','), APP_ORIGIN: 'http://127.0.0.1:28648', NODE_ENV: 'test' };
+const env = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', ALLOWED_EMAILS: users.map(user => user.email).join(','), NODE_ENV: 'test' };
 const root = resolve('dist/standalone');
 const server = createServer((request, response) => {
-  const url = new URL(request.url ?? '/', env.APP_ORIGIN);
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1:28648');
   if (url.pathname.startsWith('/api/')) { void handleNodeRequest(request, response, env, fetcher); return; }
   void (async () => {
     const asset = resolve(root, `.${decodeURIComponent(url.pathname)}`);
